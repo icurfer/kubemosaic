@@ -13,19 +13,19 @@ flowchart TB
     accTitle: kubemosaic 아키텍처
     accDescr: Kubernetes API 서버에 연결된 Admission Webhook, Aggregated API, RBAC Controller가 테넌트별 네임스페이스와 접근 권한을 관리합니다.
 
-    tenant["테넌트<br/>kubectl · ServiceAccount"]
-    kube["Kubernetes API 서버"]
+    tenant["테넌트<br/>ServiceAccount"]
+    kube["Kubernetes API<br/>서버"]
 
     subgraph mosaic["kubemosaic 서버"]
-        admission["Admission Webhook<br/>생성 시 소유자 라벨 주입<br/>수정·삭제 요청 검증"]
-        tenantAPI["Aggregated API<br/>UserNamespace (uns)<br/>WorkerNode (wno)"]
-        rbac["RBAC Controller<br/>소유자에 Role · RoleBinding 부여"]
+        admission["Admission Webhook<br/>소유자 라벨 주입<br/>수정·삭제 검증"]
+        tenantAPI["Aggregated API<br/>UserNamespace<br/>WorkerNode"]
+        rbac["RBAC Controller<br/>Role·RoleBinding<br/>자동 부여"]
     end
 
     tenant -->|kubectl 요청| kube
-    kube <-->|Namespace 변경 심사| admission
-    kube <-->|APIService 요청 전달 및 리소스 조회·변경| tenantAPI
-    kube <-->|Namespace 변경 감시 및 권한 반영| rbac
+    kube <-->|AdmissionReview| admission
+    kube <-->|APIService 요청| tenantAPI
+    kube <-->|변경 감시 · 권한 반영| rbac
 ```
 
 ## 빠른 시작
