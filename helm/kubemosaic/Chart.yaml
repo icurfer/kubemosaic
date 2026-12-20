@@ -1,0 +1,17 @@
+# file_path: helm/kubemosaic/Chart.yaml
+apiVersion: v2
+name: kubemosaic
+description: Kubernetes Multi-tenancy Management - Unified Server (Aggregated API + Admission Controller)
+type: application
+# version    : 차트 구조 변경 시 사람이 올린다 (템플릿 추가/삭제, 기본값 변경 등)
+# appVersion은 VERSION 파일과 같은 값으로 유지한다.
+version: 0.4.0
+appVersion: "0.3.5"
+keywords:
+  - kubernetes
+  - multi-tenancy
+  - namespace
+  - rbac
+  - aggregated-api
+maintainers:
+  - name: icurfer

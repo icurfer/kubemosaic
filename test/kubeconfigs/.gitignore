@@ -1,0 +1,2 @@
+# kubeconfig 에는 SA 토큰(90일)이 들어 있다. 절대 커밋하지 않는다.
+*.kubeconfig

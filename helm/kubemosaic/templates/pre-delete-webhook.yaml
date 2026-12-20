@@ -1,0 +1,27 @@
+# helm uninstall 시 웹훅을 먼저 삭제하여 deadlock 방지
+# Pod가 죽은 상태에서 failurePolicy: Fail 웹훅이 남으면 클러스터 장애 발생
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kubemosaic-pre-delete-webhook
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-delete
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": hook-succeeded,hook-failed
+spec:
+  ttlSecondsAfterFinished: 60
+  template:
+    metadata:
+      labels:
+        app: kubemosaic-pre-delete
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      restartPolicy: Never
+      containers:
+        - name: cleanup
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["cleanup-webhooks"]

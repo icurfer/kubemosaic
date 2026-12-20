@@ -1,0 +1,78 @@
+# file_path: helm/kubemosaic/values.yaml
+
+namespace: kube-system
+
+group:
+  name: aggregation.kubemosaic.example.com
+  version: v1
+
+# ─────────────────────────────────────────────────────────────────
+# 통합 이미지 설정 (단일 서버)
+# ─────────────────────────────────────────────────────────────────
+image:
+  repository: kubemosaic-server
+  tag: "0.3.5"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  name: kubemosaic
+
+# ─────────────────────────────────────────────────────────────────
+# TLS 인증서 설정
+#   autoGenerate: true  → 차트가 자체 발급, 기존 Secret 있으면 재사용
+#                         (crt/key/ca 값은 무시)
+#   autoGenerate: false → crt/key/ca 를 모두 제공해야 함 (외부 PKI 출력물)
+# ─────────────────────────────────────────────────────────────────
+tls:
+  secretName: kubemosaic-tls
+  autoGenerate: true
+  crt: ""
+  key: ""
+  ca: ""
+
+# ─────────────────────────────────────────────────────────────────
+# 서버 설정 (통합)
+# ─────────────────────────────────────────────────────────────────
+server:
+  replicas: 1
+  # 리소스 압박 시 evict 대상에서 뒤로 밀어낸다.
+  # 웹훅이 Ignore 라 죽어도 전역 정지는 없지만, 죽어 있는 동안 라벨 주입·소유자
+  # 검증·uns API 가 전부 꺼지므로 replicas 1 인 만큼 쉽게 쫓겨나지는 않게 한다.
+  priorityClassName: system-cluster-critical
+  port: 8443
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# ─────────────────────────────────────────────────────────────────
+# 보호 네임스페이스 (추가분)
+#   일반 사용자의 수정·삭제를 거부하고 RBAC Controller 가 건너뛴다.
+#   ⚠ 거부 목록이지 예외 목록이 아니다 — 막힌 컴포넌트를 여기 넣으면 더 악화된다.
+#   kube-system / kube-public / kube-node-lease 는 코드에서 항상 보호되며
+#   여기서 제거할 수 없다(설정 실수 방지). 아래는 그 위에 더할 이름들이고,
+#   클러스터마다 다르므로 설정으로 뺐다 (예: monitoring → observability).
+#   빈 리스트([])로 두면 코어 3개만 보호한다.
+# ─────────────────────────────────────────────────────────────────
+protectedNamespaces:
+  - monitoring
+  - argocd
+  - istio-system
+
+# ─────────────────────────────────────────────────────────────────
+# Webhook 설정
+#   failurePolicy: Ignore
+#   서버 다운 시 admin 의 Namespace CRUD 까지 전부 막히는 것을 방지한다.
+#   웹훅 매칭 규칙에는 사용자 신원 예외가 없어 "admin 만 통과"는 불가능하므로,
+#   장애 시 열어 두고(Ignore) 테넌트 차단은 RBAC 에 맡긴다:
+#   테넌트(kubemosaic-user)는 namespaces create 권한뿐이라 delete/update 는
+#   웹훅 이전에 RBAC 이 거부하고, uns 경로는 서버와 함께 죽는다.
+#   트레이드오프: 장애 중 테넌트가 만든 NS 는 라벨 미주입(고아 NS) —
+#   서버 복귀 후 수동 라벨링으로 복구한다.
+# ─────────────────────────────────────────────────────────────────
+webhook:
+  failurePolicy: Ignore
+  timeoutSeconds: 5

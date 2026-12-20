@@ -1,0 +1,17 @@
+# file_path: helm/kubemosaic/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubemosaic-server
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: https
+      port: 443
+      targetPort: {{ .Values.server.port }}
+      protocol: TCP
+  selector:
+    app: kubemosaic-server

@@ -1,0 +1,242 @@
+# file_path: helm/kubemosaic/templates/rbac.yaml
+
+# ============================================
+#  ServiceAccount
+# ============================================
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.serviceAccount.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+
+---
+# ============================================
+#  ClusterRole (서버용)
+# ============================================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubemosaic
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+rules:
+  # ─────────────────────────────────────────────────────────────
+  # Namespace CRUD (uns 통해 실제 namespace 조작)
+  # ─────────────────────────────────────────────────────────────
+  - apiGroups: [""]
+    resources:
+      - namespaces
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
+
+  # ─────────────────────────────────────────────────────────────
+  # Node 조회
+  # ─────────────────────────────────────────────────────────────
+  - apiGroups: [""]
+    resources:
+      - nodes
+    verbs: ["get", "list", "watch"]
+
+  # ─────────────────────────────────────────────────────────────
+  # RBAC 생성용
+  # ─────────────────────────────────────────────────────────────
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources:
+      - roles
+      - rolebindings
+    verbs: ["*"]
+
+  # ─────────────────────────────────────────────────────────────
+  # Role에 부여할 권한들 (RBAC escalation 방지를 위해 필요)
+  # kubemosaic SA가 사용자 Role에 부여하는 권한을 자신도 보유해야 함
+  # ─────────────────────────────────────────────────────────────
+  - apiGroups: [""]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["apps"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["batch"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["autoscaling"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["policy"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["networking.istio.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["events.k8s.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["security.istio.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["cert-manager.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["monitoring.coreos.com"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["argoproj.io"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  - apiGroups: ["mellanox.com"]
+    resources: ["*"]
+    verbs: ["*"]
+
+  # ─────────────────────────────────────────────────────────────
+  # Admission webhook 인증용
+  # ─────────────────────────────────────────────────────────────
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews"]
+    verbs: ["create"]
+
+  # ─────────────────────────────────────────────────────────────
+  # helm uninstall 시 pre-delete hook 이 자신의 Webhook 을 제거
+  # ─────────────────────────────────────────────────────────────
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["mutatingwebhookconfigurations", "validatingwebhookconfigurations"]
+    verbs: ["delete"]
+
+---
+# ============================================
+#  ClusterRoleBinding (서버용)
+# ============================================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubemosaic
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubemosaic
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name }}
+    namespace: {{ .Values.namespace }}
+
+---
+# ============================================
+#  Auth Delegator (Aggregated API용)
+# ============================================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubemosaic:system:auth-delegator
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name }}
+    namespace: {{ .Values.namespace }}
+
+---
+# ============================================
+#  Auth Reader (extension-apiserver-authentication)
+# ============================================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubemosaic-auth-reader
+  namespace: kube-system
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: extension-apiserver-authentication-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name }}
+    namespace: {{ .Values.namespace }}
+
+---
+# ============================================
+#  일반 사용자용 ClusterRole (uns, wno 접근)
+# ============================================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubemosaic-user
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+rules:
+  # Namespace 생성 (삭제는 uns API를 통해서만)
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["create"]
+  # UserNamespace (uns) - 소유자 검증은 API Handler에서 수행
+  # watch 필요: kubectl delete/apply 가 완료를 기다리며 watch 를 건다. 없으면 작업은
+  # 성공하는데 "cannot watch resource usernamespaces" 에러가 출력돼 실패로 보인다.
+  # 권한 확대가 아니다 — 핸들러의 List/Watch 는 소유자 필터를 그대로 적용한다.
+  - apiGroups: ["{{ .Values.group.name }}"]
+    resources: ["usernamespaces"]
+    verbs: ["get", "list", "watch", "create", "delete", "update", "patch"]
+  # WorkerNode (wno) - 조회만
+  - apiGroups: ["{{ .Values.group.name }}"]
+    resources: ["workernodes"]
+    verbs: ["get", "list"]
+  # Mellanox (RDMA/SR-IOV)
+  - apiGroups: ["mellanox.com"]
+    resources: ["hostdevicenetworks"]
+    verbs: ["get", "list", "watch", "create"]
+
+---
+# ============================================
+#  모든 인증된 사용자에게 바인딩
+# ============================================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubemosaic-user
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubemosaic-user
+subjects:
+  - kind: Group
+    name: system:authenticated
+    apiGroup: rbac.authorization.k8s.io

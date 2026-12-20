@@ -1,0 +1,128 @@
+{{- /* ================================================================= */}}
+{{- /* TLS 인증서 + 이를 사용하는 모든 리소스 일괄 관리                      */}}
+{{- /*                                                                    */}}
+{{- /* 정책:                                                              */}}
+{{- /*   - autoGenerate: true  → 차트가 자체 발급. 기존 Secret 있으면 재사용  */}}
+{{- /*                           (helm upgrade 시 cert rotation 방지)     */}}
+{{- /*   - autoGenerate: false → values.tls.{crt,key,ca} 필수              */}}
+{{- /* ================================================================= */}}
+
+{{- $caCrt  := "" -}}
+{{- $tlsCrt := "" -}}
+{{- $tlsKey := "" -}}
+
+{{- if .Values.tls.autoGenerate -}}
+  {{- $existing := lookup "v1" "Secret" .Values.namespace .Values.tls.secretName -}}
+  {{- if and $existing (index $existing.data "ca.crt") -}}
+    {{- $caCrt  = index $existing.data "ca.crt"  -}}
+    {{- $tlsCrt = index $existing.data "tls.crt" -}}
+    {{- $tlsKey = index $existing.data "tls.key" -}}
+  {{- else -}}
+    {{- $ca   := genCA "kubemosaic-ca" 3650 -}}
+    {{- $cn   := printf "kubemosaic-server.%s.svc" .Values.namespace -}}
+    {{- $alt  := list "kubemosaic-server"
+                      (printf "kubemosaic-server.%s" .Values.namespace)
+                      $cn
+                      (printf "%s.cluster.local" $cn) -}}
+    {{- $cert := genSignedCert $cn nil $alt 3650 $ca -}}
+    {{- $caCrt  = $ca.Cert   | b64enc -}}
+    {{- $tlsCrt = $cert.Cert | b64enc -}}
+    {{- $tlsKey = $cert.Key  | b64enc -}}
+  {{- end -}}
+{{- else -}}
+  {{- if or (empty .Values.tls.crt) (empty .Values.tls.key) (empty .Values.tls.ca) -}}
+    {{- fail "tls.autoGenerate=false 인 경우 tls.crt / tls.key / tls.ca 를 모두 제공해야 합니다" -}}
+  {{- end -}}
+  {{- $caCrt  = .Values.tls.ca  | b64enc -}}
+  {{- $tlsCrt = .Values.tls.crt | b64enc -}}
+  {{- $tlsKey = .Values.tls.key | b64enc -}}
+{{- end -}}
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.tls.secretName }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $tlsCrt }}
+  tls.key: {{ $tlsKey }}
+  ca.crt: {{ $caCrt }}
+
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: {{ .Values.group.version }}.{{ .Values.group.name }}
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+spec:
+  group: {{ .Values.group.name }}
+  version: {{ .Values.group.version }}
+  groupPriorityMinimum: 1000
+  versionPriority: 15
+  service:
+    name: kubemosaic-server
+    namespace: {{ .Values.namespace }}
+  insecureSkipTLSVerify: false
+  caBundle: {{ $caCrt }}
+
+---
+# ============================================
+#  Mutating Webhook - Namespace 생성 시 라벨 주입
+# ============================================
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: kubemosaic
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+webhooks:
+  - name: namespace.kubemosaic.example.com
+    sideEffects: None
+    admissionReviewVersions:
+      - v1
+    failurePolicy: {{ .Values.webhook.failurePolicy }}
+    timeoutSeconds: {{ .Values.webhook.timeoutSeconds }}
+    clientConfig:
+      service:
+        name: kubemosaic-server
+        namespace: {{ .Values.namespace }}
+        path: /mutate-namespace
+      caBundle: {{ $caCrt }}
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["namespaces"]
+
+---
+# ============================================
+#  Validating Webhook - Namespace 삭제/수정 시 소유자 검증
+# ============================================
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: kubemosaic
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+webhooks:
+  - name: namespace-validate.kubemosaic.example.com
+    sideEffects: None
+    admissionReviewVersions:
+      - v1
+    failurePolicy: {{ .Values.webhook.failurePolicy }}
+    timeoutSeconds: {{ .Values.webhook.timeoutSeconds }}
+    clientConfig:
+      service:
+        name: kubemosaic-server
+        namespace: {{ .Values.namespace }}
+        path: /validate-namespace
+      caBundle: {{ $caCrt }}
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["DELETE", "UPDATE"]
+        resources: ["namespaces"]

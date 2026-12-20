@@ -1,0 +1,35 @@
+==================================================
+  kubeMosaic Server 배포 완료!
+==================================================
+
+📦 배포 정보:
+   - Namespace: {{ .Values.namespace }}
+   - Service: kubemosaic-server
+   - Image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+
+🔧 확인 명령어:
+
+   # Pod 상태 확인
+   kubectl get pods -n {{ .Values.namespace }} -l app=kubemosaic-server
+
+   # 로그 확인
+   kubectl logs -n {{ .Values.namespace }} -l app=kubemosaic-server -f
+
+   # APIService 확인
+   kubectl get apiservice {{ .Values.group.version }}.{{ .Values.group.name }}
+
+   # Webhook 확인
+   kubectl get mutatingwebhookconfiguration kubemosaic
+   kubectl get validatingwebhookconfiguration kubemosaic
+
+📋 사용법:
+
+   # Worker Nodes 조회
+   kubectl get workernodes
+   kubectl get wno
+
+   # User Namespaces 조회
+   kubectl get usernamespaces
+   kubectl get uns
+
+==================================================

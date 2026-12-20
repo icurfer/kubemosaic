@@ -1,0 +1,71 @@
+# file_path: helm/kubemosaic/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubemosaic-server
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "kubemosaic.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.server.replicas }}
+  selector:
+    matchLabels:
+      app: kubemosaic-server
+  template:
+    metadata:
+      labels:
+        app: kubemosaic-server
+        {{- include "kubemosaic.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      {{- with .Values.server.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      containers:
+        - name: server
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: https
+              containerPort: {{ .Values.server.port }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "{{ .Values.server.port }}"
+            - name: TLS_CERT_FILE
+              value: "/certs/tls.crt"
+            - name: TLS_KEY_FILE
+              value: "/certs/tls.key"
+            # 빈 리스트여도 명시적으로 넘긴다 — 미설정(코드 기본값)과
+            # "추가 보호 없음"을 서버가 구분할 수 있어야 하기 때문이다.
+            - name: PROTECTED_NAMESPACES
+              value: "{{ join "," .Values.protectedNamespaces }}"
+          volumeMounts:
+            - name: tls
+              mountPath: /certs
+              readOnly: true
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.server.port }}
+              scheme: HTTPS
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: {{ .Values.server.port }}
+              scheme: HTTPS
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.secretName }}

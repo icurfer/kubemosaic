@@ -1,0 +1,9 @@
+/bin/
+.env
+.env.*
+*.kubeconfig
+*.key
+*.pem
+*.p12
+*.pfx
+helm/utils-token-user/users/
