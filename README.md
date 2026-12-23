@@ -63,6 +63,8 @@ Aggregated API와 RBAC Controller는 Kubernetes API 서버를 통해 리소스�
 
 RBAC Controller는 `live-user` 라벨을 읽어 계정의 네임스페이스와 이름을 복원합니다. `my-app`의 `live-user-binding`은 `live-cli-accounts/alice`를 주체로 연결하므로, 계정은 `live-cli-accounts`에 있으면서 `my-app`의 리소스를 관리할 수 있습니다. `uns` API도 같은 소유자 라벨로 네임스페이스 접근 범위를 확인합니다.
 
+Mutating Webhook은 테넌트의 생성 요청을 처리할 때 `live-user`를 인증된 요청자의 값으로 설정합니다. `uns` 전체 관리 권한은 `kubernetes-admin`과 `system:masters` 그룹으로 제한합니다. 시스템 계정 예외는 Namespace 웹훅에 적용합니다.
+
 ### 테넌트의 생성과 삭제
 
 ```mermaid

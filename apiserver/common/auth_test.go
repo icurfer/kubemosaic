@@ -1,6 +1,6 @@
 // file_path: apiserver/common/auth_test.go
 //
-// 시스템 계정 판정은 웹훅과 aggregated API 핸들러가 공유하는 단일 출처다.
+// Namespace 웹훅의 시스템 계정 예외와 집계 API의 관리자 권한을 검증한다.
 // 시스템 통합의 ServiceAccount 분류와 테넌트 계정의 분리를 검증한다.
 package common
 
@@ -49,7 +49,8 @@ func TestIsClusterAdmin(t *testing.T) {
 		{"kubeadm 기본 admin", "kubernetes-admin", nil, true},
 		{"system:masters 그룹", "whoever", []string{"system:masters"}, true},
 		{"여러 그룹 중 하나가 masters", "whoever", []string{"a", "system:masters", "b"}, true},
-		{"시스템 SA 는 admin 으로 취급", "system:serviceaccount:kube-system:kubemosaic", nil, true},
+		{"시스템 SA의 집계 API 관리자 권한 거부", "system:serviceaccount:kube-system:kubemosaic", nil, false},
+		{"플랫폼 SA의 집계 API 관리자 권한 거부", "system:serviceaccount:cattle-system:rancher", nil, false},
 		{"테넌트는 아니다", "system:serviceaccount:live-cli-accounts:alice", []string{"system:authenticated"}, false},
 		{"일반 사용자도 아니다", "alice", []string{"system:authenticated"}, false},
 	}

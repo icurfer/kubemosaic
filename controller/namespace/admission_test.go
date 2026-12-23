@@ -91,7 +91,7 @@ func TestValidate_Update(t *testing.T) {
 			// 이걸 거부하면 스코프가 제한된 오퍼레이터가 어떤 NS 도 UPDATE 하지 못한다.
 			//
 			// 주체를 allowlist 에 **없는** SA 로 잡는 게 중요하다. tigera-operator 처럼
-			// 등재된 SA 를 쓰면 IsClusterAdmin 에서 조기 반환돼 라벨 검사에 도달하지 않고,
+			// 등재된 SA 를 쓰면 웹훅 예외에서 조기 반환돼 라벨 검사에 도달하지 않고,
 			// 그러면 이 판정이 반대로 바뀌어도 테스트가 통과해 버린다(변이 검증으로 확인).
 			name:        "라벨 없는 Namespace에서 시스템 오퍼레이터의 수정 허용",
 			user:        "system:serviceaccount:cert-manager:cert-manager",
@@ -224,6 +224,30 @@ func TestMutate_LabelInjection(t *testing.T) {
 		}
 		if !bytes.Contains(out.Response.Patch, []byte("sa-live-cli-accounts.alice")) {
 			t.Errorf("patch 에 소유자가 없다: %s", out.Response.Patch)
+		}
+	})
+
+	t.Run("생성 요청의 소유자 라벨을 인증된 계정으로 교체한다", func(t *testing.T) {
+		const owner = "sa-live-cli-accounts.alice"
+		ns := nsWithOwner("alice-ns", "not-request-owner")
+		ns.Labels["project-name"] = "alice-ns"
+		rec := httptest.NewRecorder()
+		HandleMutateNamespace(rec, httptest.NewRequest(http.MethodPost, "/mutate-namespace",
+			newReview(t, admissionv1.Create, "system:serviceaccount:live-cli-accounts:alice", nil, ns)))
+
+		var out admissionv1.AdmissionReview
+		if err := json.NewDecoder(rec.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Response == nil || !out.Response.Allowed {
+			t.Fatal("Namespace 생성 요청을 허용해야 한다")
+		}
+		var patches []struct{ Op, Path, Value string }
+		if err := json.Unmarshal(out.Response.Patch, &patches); err != nil {
+			t.Fatal(err)
+		}
+		if len(patches) != 1 || patches[0].Op != "add" || patches[0].Path != "/metadata/labels/live-user" || patches[0].Value != owner {
+			t.Errorf("인증된 계정을 소유자로 지정하는 패치 필요: %v", patches)
 		}
 	})
 

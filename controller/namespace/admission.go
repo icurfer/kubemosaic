@@ -42,7 +42,7 @@ func HandleMutateNamespace(w http.ResponseWriter, r *http.Request) {
 
 	// 시스템 계정 및 클러스터 관리자(kubernetes-admin, system:masters)는 라벨 주입 제외
 	// SA(kubemosaic 발급 사용자) 계정으로 생성한 NS 만 live-user/project-name 라벨링 대상
-	if common.IsClusterAdmin(req.UserInfo.Username, req.UserInfo.Groups) {
+	if common.IsNamespaceAdmissionExempt(req.UserInfo.Username, req.UserInfo.Groups) {
 		writeAllow(w, req.UID)
 		return
 	}
@@ -64,8 +64,9 @@ func HandleMutateNamespace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// live-user 없으면 추가
-	if ns.Labels["live-user"] == "" {
+	// 생성 요청자의 신원으로 소유자를 확정한다.
+	// JSON Patch의 add는 같은 키가 있으면 그 값을 교체한다.
+	if ns.Labels["live-user"] != normalizedUser {
 		patches = append(patches, map[string]any{
 			"op":    "add",
 			"path":  "/metadata/labels/live-user",
@@ -111,7 +112,7 @@ func HandleValidateNamespace(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ✅ 클러스터 관리자 및 시스템 계정은 모든 작업 허용
-	if common.IsClusterAdmin(req.UserInfo.Username, req.UserInfo.Groups) {
+	if common.IsNamespaceAdmissionExempt(req.UserInfo.Username, req.UserInfo.Groups) {
 		writeAllow(w, req.UID)
 		return
 	}
@@ -151,7 +152,7 @@ func HandleValidateNamespace(w http.ResponseWriter, r *http.Request) {
 
 		// ✅ 소유자 라벨이 없는 네임스페이스는 owner 검사 대상이 아니다.
 		// admin/시스템 계정이 만든 NS 에는 mutating webhook 이 live-user 를 주입하지 않으므로
-		// (HandleMutateNamespace 의 IsClusterAdmin 조기 반환), 라벨 부재 = "테넌트 소유 아님" 이다.
+		// (HandleMutateNamespace의 웹훅 예외 처리), 라벨 부재 = "테넌트 소유 아님" 이다.
 		// 라벨 없는 네임스페이스는 범위가 제한된 시스템 오퍼레이터가 관리할 수 있다.
 		// 테넌트는 ClusterRole `kubemosaic-user` 상 namespaces verb 가 create 뿐이라
 		// 이 경로로 남의 NS 를 건드릴 수 없다.
@@ -170,9 +171,6 @@ func HandleValidateNamespace(w http.ResponseWriter, r *http.Request) {
 
 	writeAllow(w, req.UID)
 }
-
-// 클러스터 관리자/시스템 계정 판정은 apiserver/common/auth.go 의
-// IsClusterAdmin / IsSystemAccount 로 통합.
 
 // ─────────────────────────────────────────────────────────────────
 // Response 헬퍼 함수

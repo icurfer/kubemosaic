@@ -12,15 +12,11 @@ func RemoteGroups(r *http.Request) []string {
 	return r.Header.Values("X-Remote-Group")
 }
 
-// IsClusterAdmin reports whether the caller should bypass owner-based ACL.
+// IsClusterAdmin 은 UserNamespace에서 다른 소유자의 작업을 관리할 수 있는지 판정한다.
 // - kubernetes-admin (kubeadm 기본 admin 인증서)
 // - system:masters 그룹 보유자
-// - 시스템 ServiceAccount (IsSystemAccount 정의 참고)
 func IsClusterAdmin(username string, groups []string) bool {
 	if username == "kubernetes-admin" {
-		return true
-	}
-	if IsSystemAccount(username) {
 		return true
 	}
 	for _, g := range groups {
@@ -31,8 +27,12 @@ func IsClusterAdmin(username string, groups []string) bool {
 	return false
 }
 
-// IsSystemAccount 는 K8s 기본/플랫폼 시스템 SA 패턴인지 판정한다.
-// 새 시스템 통합을 추가할 때 이 함수의 패턴 목록을 갱신한다.
+// IsNamespaceAdmissionExempt 는 Namespace 웹훅에서 검사를 면제할 주체를 판정한다.
+func IsNamespaceAdmissionExempt(username string, groups []string) bool {
+	return IsClusterAdmin(username, groups) || IsSystemAccount(username)
+}
+
+// IsSystemAccount 는 Namespace 웹훅의 시스템 계정 예외에 사용한다.
 func IsSystemAccount(username string) bool {
 	// system:* (kube-controller-manager, kube-scheduler 등)
 	if strings.HasPrefix(username, "system:") && !strings.HasPrefix(username, "system:serviceaccount:") {

@@ -11,7 +11,7 @@ helm install kubemosaic ./kubemosaic -n kube-system
 # 커스텀 값으로 배포
 helm install kubemosaic ./kubemosaic -n kube-system \
   --set image.repository=registry.example.com/kubemosaic-server \
-  --set image.tag=0.3.5
+  --set image.tag=0.3.6
 
 # values 파일로 배포
 helm install kubemosaic ./kubemosaic -n kube-system -f my-values.yaml
@@ -35,7 +35,7 @@ helm uninstall kubemosaic -n kube-system
 |---------|--------|------|
 | `namespace` | `kube-system` | 배포 네임스페이스 |
 | `image.repository` | `kubemosaic-server` | 이미지 저장소 |
-| `image.tag` | `0.3.5` | 이미지 태그 |
+| `image.tag` | `0.3.6` | 이미지 태그 |
 | `server.replicas` | `1` | 레플리카 수 |
 | `server.port` | `8443` | 서버 포트 |
 | `webhook.failurePolicy` | `Ignore` | 웹훅 실패 정책 |
